@@ -1,0 +1,149 @@
+{
+  "score_snapshot": [
+    {
+      "source_id": "58fd6175fdaa3e58",
+      "label": "Starter",
+      "ref": "martynaplomecka/starter-notebook-for-name-that-llm-competition",
+      "latest_version": 4,
+      "latest_score": "0.322",
+      "best_version": 3,
+      "best_score": "0.322",
+      "script_version_id": 358428710,
+      "evidence_id": "08f0c8056d8d021c"
+    },
+    {
+      "source_id": "b43b918806056632",
+      "label": "Two-stage LoRA",
+      "ref": "nishantdahal/two-stage-lora-on-the-public-pool",
+      "latest_version": 2,
+      "latest_score": "0.592",
+      "best_version": 2,
+      "best_score": "0.592",
+      "script_version_id": 359887828,
+      "evidence_id": "e6da206cb0460b4d"
+    },
+    {
+      "source_id": "e1532ab1783a3aa8",
+      "label": "Remove the prompt",
+      "ref": "kirilltym/0-600-teach-the-model-remove-the-prompt",
+      "latest_version": 20,
+      "latest_score": "0.600",
+      "best_version": 20,
+      "best_score": "0.600",
+      "script_version_id": 360088024,
+      "evidence_id": "557ab206373ae612"
+    },
+    {
+      "source_id": "64d5eba3aba84cd8",
+      "label": "Who am I",
+      "ref": "romantamrazov/name-that-llm-who-am-i",
+      "latest_version": 33,
+      "latest_score": "0.659",
+      "best_version": 32,
+      "best_score": "0.660",
+      "script_version_id": 363223110,
+      "evidence_id": "9cb7e890d41f8542"
+    },
+    {
+      "source_id": "d9d7038e5c46f795",
+      "label": "Baseline named ensemble",
+      "ref": "qasminumber/name-that-llm-baseline",
+      "latest_version": 16,
+      "latest_score": "0.665",
+      "best_version": 16,
+      "best_score": "0.665",
+      "script_version_id": 364714631,
+      "evidence_id": "b7738a3622079b80"
+    },
+    {
+      "source_id": "706e2fed6b717386",
+      "label": "Native embedding ensemble",
+      "ref": "lightningv08/0-680-modernbert-lora-sparse-ensemble",
+      "latest_version": 63,
+      "latest_score": "0.680",
+      "best_version": 63,
+      "best_score": "0.680",
+      "script_version_id": 366688484,
+      "evidence_id": "7df0dd4b8e09f2d2"
+    },
+    {
+      "source_id": "4dc700d3bf312ec5",
+      "label": "Real GLM likelihood",
+      "ref": "estopadilla/0-689-real-glm-5-3-likelihood-on-2xt4",
+      "latest_version": 6,
+      "latest_score": "0.689",
+      "best_version": 4,
+      "best_score": "0.689",
+      "script_version_id": 369113921,
+      "evidence_id": "5a2ad0a67008f8de"
+    },
+    {
+      "source_id": "812fe00db5044d0e",
+      "label": "Prompt is not author",
+      "ref": "prvsiyan/the-prompt-is-not-the-author",
+      "latest_version": 46,
+      "latest_score": "0.699",
+      "best_version": 41,
+      "best_score": "0.701",
+      "script_version_id": 373254239,
+      "evidence_id": "e5ab03d9b96c3fab"
+    },
+    {
+      "source_id": "e40d473ed5c1278c",
+      "label": "All Public",
+      "ref": "alexchilton/name-that-llm-0-702-all-public-what-failed",
+      "latest_version": 31,
+      "latest_score": "0.702",
+      "best_version": 30,
+      "best_score": "0.702",
+      "script_version_id": 371559101,
+      "evidence_id": "d6f5e8f408adcabb"
+    },
+    {
+      "source_id": "b61a5377047df18e",
+      "label": "Forensic EDA",
+      "ref": "evgendvorkin/name-that-llm-deep-forensic-eda-with-analogie",
+      "latest_version": 42,
+      "latest_score": "0.729",
+      "best_version": 41,
+      "best_score": "0.729",
+      "script_version_id": 375910917,
+      "evidence_id": "c2be0b6abbe90ee4"
+    },
+    {
+      "source_id": "53cdadbe6f8b1cfa",
+      "label": "PB115 and GLM vote",
+      "ref": "lightningv08/0-730-qwen3-8-27b-pb115-54-feature-glm-vote",
+      "latest_version": 34,
+      "latest_score": "0.727",
+      "best_version": 22,
+      "best_score": "0.730",
+      "script_version_id": 376807582,
+      "evidence_id": "137b5ddf8f4f0bfe"
+    },
+    {
+      "source_id": "c8de373893de51bb",
+      "label": "Residual sibling hybrid",
+      "ref": "ozertuu/0-730-residual-sibling-gating-pb115-hybrid",
+      "latest_version": 106,
+      "latest_score": "0.719",
+      "best_version": 79,
+      "best_score": "0.730",
+      "script_version_id": 377304576,
+      "evidence_id": "d2ff0f29b6f6a1a9"
+    }
+  ],
+  "lengths": {
+    "count": 2699.0,
+    "mean": 114.65950351982215,
+    "std": 58.281372160365294,
+    "min": 36.0,
+    "5%": 44.0,
+    "25%": 64.0,
+    "50%": 101.0,
+    "75%": 157.0,
+    "95%": 224.0,
+    "max": 274.0
+  },
+  "length_evidence_id": "9e7e185cca38c45a"
+}

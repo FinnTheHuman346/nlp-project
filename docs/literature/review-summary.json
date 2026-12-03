@@ -1,0 +1,33 @@
+{
+  "sources": 75,
+  "evidence": 269,
+  "claims": 281,
+  "sources_by_stream": {
+    "kaggle-current": 29,
+    "kaggle-analogs": 16,
+    "papers-a": 15,
+    "papers-b": 15
+  },
+  "evidence_status": {
+    "supported": 268,
+    "partial": 1
+  },
+  "claim_status": {
+    "supported": 270,
+    "partial": 6,
+    "unverified": 5
+  },
+  "factual_claim_status": {
+    "supported": 268,
+    "partial": 1
+  },
+  "review_scope": "All four source-review streams clean after targeted corrections; original experiments were not reproduced.",
+  "version_limit": "Stumbling Blocks evidence is restricted to the cited early primary preprint.",
+  "worker_setup": {
+    "harness": "Codex in Herdr",
+    "model": "gpt-6-astra",
+    "reasoning": "high",
+    "readers": 4,
+    "source_reviewers": 4
+  }
+}
