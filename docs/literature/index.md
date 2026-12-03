@@ -4,6 +4,8 @@
 
 The main review is [here](../literature-review.md). [Evidence](evidence.jsonl), [claims](claims.jsonl), [evidence decisions](evidence-verdicts.jsonl) and [claim decisions](claim-verdicts.jsonl) retain stable identifiers. Recommendations are distinct from factual results. Stumbling Blocks is scoped to the cited earlier preprint; final-version equivalence remains unknown.
 
+The portable audit input identifier is `train.csv` plus its SHA-256. Its publication-specific identifier changes are recorded in [publication-aliases.json](publication-aliases.json); raw machine paths remain in the private research cache.
+
 ## Scientific literature
 
 | Source ID | Source | Year | Card | Factual claim check |

@@ -28,6 +28,8 @@
     "model": "gpt-6-astra",
     "reasoning": "high",
     "readers": 4,
-    "source_reviewers": 4
-  }
+    "source_reviewers": 4,
+    "synthesis_reviewers": 1
+  },
+  "synthesis_review": "Clean after targeted checks of experiment budgets, citation scope, factual status tags and portable audit export."
 }
