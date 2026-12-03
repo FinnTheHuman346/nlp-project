@@ -1,0 +1,19 @@
+# Local environments and credentials.
+.venv/
+venv/
+.env
+.env.*
+!.env.example
+kaggle.json
+access_token
+
+# Experiment data and artifacts.
+/data/
+/outputs/
+/models/
+/checkpoints/
+
+# Python and notebook caches.
+__pycache__/
+*.py[cod]
+.ipynb_checkpoints/

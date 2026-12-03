@@ -10,9 +10,16 @@
 
 Команда — 2–3 человека. По требованиям курса нужно сравнить как минимум два подхода или конфигурации, включая разумный baseline, провести количественную оценку и объяснить полученные результаты.
 
-**Сейчас:** согласовано направление исследования и подготовлен этот README. Код экспериментов, данные, окружение и измеренные результаты добавляем следующими шагами.
+**Сейчас:** подготовлены инструкция запуска и базовое окружение; доступ к данным через Kaggle CLI проверен. Следующий этап — аудит данных, общее разбиение и TF-IDF baseline. Код обучения и измеренные результаты добавляем по мере выполнения экспериментов.
 
 ## Как подключиться к проекту
+
+Нужны Git, Python 3.12 с модулем `venv` и аккаунт Kaggle. Команды ниже рассчитаны на Bash в Linux. Репозиторий проекта приватный: участнику нужен доступ на GitHub. Если доступ через HTTPS ещё не настроен, установите [GitHub CLI по официальной инструкции](https://github.com/cli/cli/blob/trunk/docs/install_linux.md), затем выполните:
+
+```bash
+gh auth login --hostname github.com --git-protocol https --web
+gh auth setup-git --hostname github.com
+```
 
 Клонируем проект и NVIDIA Kaggle Plugin в соседние папки:
 
@@ -29,7 +36,8 @@ cd nlp-project
 ```text
 nlp-work/
 ├── nlp-project/       # Наш репозиторий: код, конфигурации и документация
-│   └── README.md
+│   ├── README.md
+│   └── requirements.txt
 └── nvidia-kaggle/     # Отдельный checkout плагина
     ├── README.md     # Установка и подключение к агенту
     └── skills/
@@ -49,9 +57,156 @@ nlp-work/
 git clone https://github.com/NVIDIA/nvidia-kaggle.git ../nvidia-kaggle
 ```
 
-Пути `../nvidia-kaggle/...` далее считаются от корня нашего репозитория. Сам плагин остаётся соседним репозиторием. Для доступа к приватному `nlp-project` участнику нужен доступ на GitHub.
+Пути `../nvidia-kaggle/...` далее считаются от корня нашего репозитория. Сам плагин остаётся соседним репозиторием. Если обе папки уже есть, начинаем со следующего раздела.
 
-После клонирования прочитайте разделы об оценке и командной работе ниже, подключите плагин по разделу «Работа с NVIDIA Kaggle Plugin» и выберите задачу из первого этапа: аудит данных и общий протокол.
+## Запуск работы с соревнованием
+
+Команды выполняем из корня нашего репозитория. Окружение, загруженные данные и результаты храним в `~/ai/nlp-project/`.
+
+### 1. Python-окружение
+
+```bash
+mkdir -p ~/ai/nlp-project
+python3 -m venv ~/ai/nlp-project/.venv
+source ~/ai/nlp-project/.venv/bin/activate
+
+env -u PIP_EXTRA_INDEX_URL -u PIP_FIND_LINKS \
+  PIP_CONFIG_FILE=/dev/null \
+  python -m pip install --index-url https://pypi.org/simple \
+    -r requirements.txt
+
+python -m pip check
+```
+
+В [requirements.txt](requirements.txt) закреплены версии базовых библиотек, установленные в рабочем окружении на Python 3.12. Установка явно использует PyPI и отключает настройки зеркал для этого вызова. Это учитывает случай, когда системный pip настроен на `pypi.yandex-team.ru`, где не находится `kagglesdk`.
+
+`six` включён явно: установленный `kaggle==2.2.5` импортирует его, хотя не объявляет в зависимостях. Без него CLI падает с `ModuleNotFoundError`, а `pip check` пропускает проблему. PyTorch и зависимости энкодера добавим при реализации нейросетевого эксперимента.
+
+### 2. Kaggle-токен
+
+На [странице API в настройках Kaggle](https://www.kaggle.com/settings/api) создайте токен через **Generate New Token**. Если токен ещё не сохранён на машине, введите его в терминале:
+
+```bash
+mkdir -p ~/.kaggle
+chmod 700 ~/.kaggle
+read -r -s -p "Kaggle API token: " KAGGLE_API_TOKEN
+printf '\n'
+export KAGGLE_API_TOKEN
+printf '%s\n' "$KAGGLE_API_TOKEN" > ~/.kaggle/access_token
+chmod 600 ~/.kaggle/access_token
+```
+
+Ввод скрыт; токен хранится вне Git. Kaggle CLI читает `~/.kaggle/access_token`, а скриптам плагина нужен `KAGGLE_API_TOKEN` в окружении. В новом терминале восстанавливаем окружение так:
+
+```bash
+source ~/ai/nlp-project/.venv/bin/activate
+export KAGGLE_API_TOKEN="$(cat ~/.kaggle/access_token)"
+```
+
+На странице [Name That LLM](https://www.kaggle.com/competitions/name-that-llm) вступите в соревнование и примите правила своим аккаунтом. [Документация аутентификации Kaggle CLI](https://github.com/Kaggle/kaggle-cli/blob/main/docs/README.md#authentication).
+
+### 3. Проверка доступа и получение данных
+
+```bash
+kaggle competitions files name-that-llm
+```
+
+Структура доступных файлов проверена 3 декабря 2026 года:
+
+| Файл | Строк | Колонки | Назначение |
+|---|---|---|---|
+| `train.csv` | 2699 | `id`, `prompt_id`, `text`, `model` | Обучающие данные |
+| `test.csv` | 3 | `id`, `text` | Доступные публичные входные данные для предсказаний |
+| `sample_submission.parquet` | 3 | `id`, `model` | Образец формата submission |
+
+Публичный `test.csv` служит для проверки выполнения notebook. При отправке решения Kaggle перезапускает notebook на полном скрытом тесте; качество по трём публичным строкам не оцениваем.
+
+Загружаем архив в папку данных и распаковываем, сохраняя сам архив:
+
+```bash
+mkdir -p ~/ai/nlp-project/data
+kaggle competitions download name-that-llm --path ~/ai/nlp-project/data
+python -m zipfile -e \
+  ~/ai/nlp-project/data/name-that-llm.zip \
+  ~/ai/nlp-project/data
+```
+
+Проверяем чтение файлов и их структуру:
+
+```bash
+python - <<'PY'
+from pathlib import Path
+
+import pandas as pd
+
+data_dir = Path.home() / "ai" / "nlp-project" / "data"
+for name in ("train.csv", "test.csv", "sample_submission.parquet"):
+    path = data_dir / name
+    frame = pd.read_parquet(path) if path.suffix == ".parquet" else pd.read_csv(path)
+    print(name, frame.shape, frame.columns.tolist())
+PY
+```
+
+После этой проверки можно проводить аудит данных и согласовывать split. Формат итоговых предсказаний берём из `sample_submission.parquet` и официальной страницы evaluation.
+
+### 4. Подключение агента и первый запрос
+
+Для установленного Codex команды подключения плагина из соседней папки такие:
+
+```bash
+codex plugin marketplace add ../nvidia-kaggle
+codex plugin add nvidia-kaggle@nvidia-kaggle
+```
+
+Для Claude Code:
+
+```bash
+claude plugin marketplace add ../nvidia-kaggle
+claude plugin install nvidia-kaggle@nvidia-kaggle --scope user
+```
+
+Выберите команды своего агента. Затем запустите новую сессию из корня проекта с активированным окружением и загруженным токеном:
+
+```bash
+source ~/ai/nlp-project/.venv/bin/activate
+export KAGGLE_API_TOKEN="$(cat ~/.kaggle/access_token)"
+codex
+```
+
+Для Claude Code последнюю команду замените на `claude`. Первый запрос агенту:
+
+```text
+Read README.md and ../nvidia-kaggle/skills/nvidia-kaggle-skill/SKILL.md.
+Use the Python environment at ~/ai/nlp-project/.venv and inspect the
+name-that-llm data in ~/ai/nlp-project/data.
+Fetch the competition overview, evaluation rules, and data description.
+Summarize the table schemas, labels, prompt groups, duplicates, and the
+required submission format. Propose a shared validation split and the
+first TF-IDF baseline. Save the findings to docs/competition.md.
+```
+
+На этом шаге готовим данные и протокол первого эксперимента. Команду обучения добавим вместе с реализацией baseline; измеренные результаты появятся после его запуска.
+
+### 5. Как будет запускаться готовое решение в Kaggle
+
+Name That LLM — **Code Competition**. Для оценки нужен Kaggle notebook с нашим inference-кодом:
+
+1. Notebook читает тест из `/kaggle/input/competitions/name-that-llm/test.csv`.
+2. Модель предсказывает метку `model` для каждого `id`.
+3. Notebook записывает `submission.parquet` в рабочую директорию Kaggle. В файле должны быть колонки `id` и `model`, каждый тестовый `id` ровно один раз, без пропусков; метки — точные названия моделей из официального списка.
+4. Сохранённую версию notebook отправляем на оценку: Kaggle выполняет её на скрытом тесте и считает balanced accuracy.
+
+Официальный формат и список меток — на [странице evaluation](https://www.kaggle.com/competitions/name-that-llm/overview/evaluation). Порядок подготовки и отправки kernel описан в `../nvidia-kaggle/skills/nvidia-kaggle-skill/submission.md`. Этот этап выполняем после локальной проверки готовой модели и notebook; в текущем репозитории ещё нет реализации обучения и inference.
+
+### Частые ошибки
+
+| Ошибка | Что сделать |
+|---|---|
+| `No matching distribution found for kagglesdk` при использовании зеркала | Повторить установку из шага 1 с явным PyPI |
+| `ModuleNotFoundError: No module named 'six'` | Повторить установку из `requirements.txt`, где `six` указан явно |
+| CLI работает, а плагин сообщает, что нет `KAGGLE_API_TOKEN` | Загрузить переменную из `~/.kaggle/access_token` в оболочке, где запускается скрипт плагина |
+| Ошибка доступа к соревнованию | Проверить токен, аккаунт и принятие правил на странице соревнования |
+| `python3 -m venv` сообщает об отсутствии `ensurepip` | В Ubuntu установить `python3-venv`: `sudo apt install python3-venv`, затем повторить создание окружения |
 
 ## Что исследуем
 
@@ -74,12 +229,12 @@ git clone https://github.com/NVIDIA/nvidia-kaggle.git ../nvidia-kaggle
 
 - **Balanced accuracy и macro-F1** — основные метрики проекта. Дополнительно смотрим матрицу ошибок и точность на уровне лаборатории после проверки соответствия моделей лабораториям.
 - **Разделение по промптам:** все ответы на один исходный промпт должны целиком попадать либо в обучение, либо в валидацию. Иначе модель может использовать знакомую тему вопроса, и оценка переноса на новые промпты будет завышена.
-- Фиксируем общие folds и seed до сравнения подходов. Все участники используют одно и то же разбиение. Если в данных нет явного идентификатора промпта, сначала согласуем способ восстановления групп.
+- Фиксируем общие folds и seed до сравнения подходов. Все участники используют одно и то же разбиение. В `train.csv` группы заданы колонкой `prompt_id`.
 - Проверяем точные дубликаты и близкие копии между частями данных. Исходный текст и все его преобразованные версии остаются в одном fold.
 - TF-IDF, преобразования признаков и модели обучаем только на обучающей части каждого fold. Гиперпараметры выбираем по заранее согласованному протоколу, а leaderboard используем для дополнительной оценки.
 - Сохраняем предсказания для валидационных объектов, конфигурацию, seed, версию данных и ревизию кода. Для финальных конфигураций повторяем эксперименты с несколькими seeds и показываем разброс.
 
-Метрики выше взяты из нашей заявки. Перед первым submission сверяем актуальную официальную метрику, формат ответа и ограничения на [странице evaluation](https://www.kaggle.com/competitions/name-that-llm/overview/evaluation).
+По [официальной странице evaluation](https://www.kaggle.com/competitions/name-that-llm/overview/evaluation), метрика соревнования — balanced accuracy. Macro-F1 используем дополнительно для проекта. Перед отправкой notebook сверяем актуальные ограничения соревнования и проверяем формат `submission.parquet`.
 
 ## Эксперименты на устойчивость
 
@@ -146,7 +301,7 @@ git clone https://github.com/NVIDIA/nvidia-kaggle.git ../nvidia-kaggle
 3. Для API-сценариев нужен аккаунт Kaggle и персональный `KAGGLE_API_TOKEN` с KGAT-токеном в окружении, доступном агенту. Настройка описана в **Credentials**. Секреты не добавляем в Git, отчёты и сообщения команды.
 4. Вернитесь в наш репозиторий и запускайте агента из его корня. В запросе укажите `name-that-llm` или ссылку на соревнование и нужный результат.
 
-По документации плагина нужен Python 3.10+. Зависимости конкретного сценария перечислены в `../nvidia-kaggle/skills/nvidia-kaggle-skill/SKILL.md`; устанавливаем их в отдельное окружение по этой инструкции.
+Для нашего проекта используем Python 3.12 и окружение из раздела «Запуск работы с соревнованием». Дополнительные зависимости отдельных сценариев перечислены в `../nvidia-kaggle/skills/nvidia-kaggle-skill/SKILL.md`.
 
 ### Где искать документацию
 
@@ -197,7 +352,7 @@ Describe the dependencies, data access requirements, and command to reproduce it
 
 ## Вычисления и воспроизведение
 
-Работу планируем под одну NVIDIA L40. Дополнительная GPU, бесплатные Kaggle и Colab могут использоваться для отдельных запусков. Версии Python, библиотек и команды установки зафиксируем вместе с первым рабочим baseline.
+TF-IDF baseline и аудит данных выполняются на CPU. Дообучение энкодера планируем под одну NVIDIA L40; дополнительные GPU, Kaggle и Colab могут использоваться для отдельных запусков. Базовые зависимости закреплены в `requirements.txt`; окружение нейросетевого эксперимента и команды обучения зафиксируем вместе с его реализацией.
 
 Для основного эксперимента должны сохраняться описание получения данных, общее разбиение, зависимости, команда запуска и конфигурация, метрики и предсказания. Перед сдачей другой участник повторяет запуск по инструкции.
 
