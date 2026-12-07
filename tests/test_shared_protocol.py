@@ -88,6 +88,27 @@ class SharedProtocolTests(unittest.TestCase):
                                    n_splits=3, shuffle=False)
         self.assertEqual(reordered.protocol_id, protocol.protocol_id)
 
+    def test_paired_comparison_aligns_ids_and_has_zero_difference_for_same_predictions(self):
+        from name_that_llm.comparison import compare_predictions
+        predictions = make_predictions(self.data, self.protocol, constant=True)
+        shuffled = predictions.sample(frac=1, random_state=7)
+        result = compare_predictions(self.data, predictions, shuffled, self.protocol, resamples=100)
+        self.assertEqual(result["pooled_ba_difference"], 0)
+        self.assertEqual(result["mean_fold_ba_difference"], 0)
+        self.assertEqual(result["paired_prompt_bootstrap"]["pooled_ba_difference_95ci"], [0, 0])
+
+    def test_paired_comparison_perfect_vs_always_wrong_and_rejects_missing_rows(self):
+        from name_that_llm.comparison import compare_predictions
+        perfect = make_predictions(self.data, self.protocol)
+        wrong = perfect.copy()
+        wrong[["p__a", "p__b"]] = wrong[["p__b", "p__a"]].to_numpy()
+        wrong["y_pred"] = wrong["y_true"].map({"a": "b", "b": "a"})
+        result = compare_predictions(self.data, wrong, perfect, self.protocol, resamples=100)
+        self.assertEqual(result["pooled_ba_difference"], 1)
+        self.assertEqual(result["paired_prompt_bootstrap"]["pooled_ba_difference_95ci"], [1, 1])
+        with self.assertRaisesRegex(ValueError, "coverage"):
+            compare_predictions(self.data, perfect.iloc[1:], perfect, self.protocol, resamples=100)
+
     def test_changed_data_is_rejected(self):
         changed = self.data.copy()
         changed.loc[0, "text"] = "Changed text"

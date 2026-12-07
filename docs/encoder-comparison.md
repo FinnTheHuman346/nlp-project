@@ -21,14 +21,14 @@ OMP_NUM_THREADS=8 OPENBLAS_NUM_THREADS=8 python -m name_that_llm.classical_basel
 
 [encoder_selection.py](../name_that_llm/encoder_selection.py) first trains on 96 inner-training prompts and selects an epoch using 24 inner-validation prompts. The `select` stage never tokenizes or predicts the outer-test texts. It then starts again from the pinned pretrained model and fits all 120 outer-training prompts for the selected number of epochs. The linear schedule and warmup are recalculated for that refit duration. Refit performs no validation or checkpoint selection; it predicts the 30 outer-test prompts once at the end.
 
-The initial longer recipe is [deberta-v3-base-20ep.json](../configs/deberta-v3-base-20ep.json), with 20 maximum selection epochs and learning rate 2e-5. It retains the model revision, precision, batch sizes and seed of the three-epoch pilot. Every fold independently selects its epoch; the held-out fold never participates in that decision.
+Completed measurements are in [encoder-results.md](encoder-results.md). The measured uniform-LR RoBERTa recipe is [roberta-base-20ep.json](../configs/roberta-base-20ep.json), with 20 maximum selection epochs and learning rate 2e-5. Every fold independently selects its epoch; the held-out fold never participates in that decision.
 
 ```bash
 CUDA_VISIBLE_DEVICES=1 OMP_NUM_THREADS=8 TOKENIZERS_PARALLELISM=false \
   python -m name_that_llm.encoder_selection select \
   --data ~/ai/nlp-project/data/train.csv --protocol protocol/anna-groupkfold \
-  --config configs/deberta-v3-base-20ep.json \
-  --output ~/ai/nlp-project/encoder/beat-baseline/deberta-20ep --folds 0
+  --config configs/roberta-base-20ep.json \
+  --output ~/ai/nlp-project/encoder/roberta-reproduction --folds 0
 ```
 
 Use `refit` to refit a completed selection, or `run` to select and refit sequentially for the requested `--folds 0 1 2 3 4`. A completed compatible selection is reused; a started refit is never overwritten. Use `collect` with the same arguments after all folds complete. It writes complete OOF metrics; the command prints both pooled BA and mean fold BA for comparison with the notebook.
