@@ -169,6 +169,13 @@ def _metric_function(labels):
     return compute
 
 
+def _classification_loss(outputs, labels, num_items_in_batch=None):
+    """Normalize over the entire accumulated batch, including a short final batch."""
+    from torch.nn.functional import cross_entropy
+    count = labels.numel() if num_items_in_batch is None else num_items_in_batch
+    return cross_entropy(outputs.logits.float(), labels, reduction="sum") / count
+
+
 def _load_base(config, labels, fold_seed):
     libraries = _libraries()
     libraries.set_seed(fold_seed)
@@ -206,7 +213,7 @@ def make_trainer(model, tokenizer, train, valid, labels, config, directory, fold
     return libraries.Trainer(
         model=model, args=arguments, train_dataset=train, eval_dataset=valid,
         processing_class=tokenizer, data_collator=libraries.Collator(tokenizer=tokenizer),
-        compute_metrics=_metric_function(labels),
+        compute_metrics=_metric_function(labels), compute_loss_func=_classification_loss,
     )
 
 

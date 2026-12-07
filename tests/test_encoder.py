@@ -1,4 +1,4 @@
-"""Encoder contract checks; tiny local forward passes never optimize weights."""
+"""Encoder contract checks; tiny local forward/backward checks never optimize weights."""
 
 from dataclasses import asdict, replace
 from importlib.util import find_spec
@@ -180,6 +180,39 @@ class EncoderRuntimeTests(EncoderFixture):
         self.assertTrue(all(parameter.dtype == torch.float32 for parameter in model.parameters()))
         for key, value in model.state_dict().items():
             self.assertTrue(torch.equal(value, weights[key].float()))
+
+    def test_accumulated_loss_and_gradients_match_a_full_batch(self):
+        import torch
+        split = self.protocol.split(self.data, 0)
+        model, tokenizer = encoder._load_base(self.config, self.labels, 42)
+        train = encoder.TokenizedTexts(split.train, tokenizer, 8, self.labels)
+        valid = encoder.TokenizedTexts(split.valid, tokenizer, 8, self.labels)
+        config = replace(self.config, gradient_accumulation_steps=2)
+        trainer = encoder.make_trainer(model, tokenizer, train, valid, self.labels, config,
+                                       self.directory / "gradient-check", 42)
+        for sizes in ((2, 2), (2, 1), (1,)):
+            with self.subTest(microbatch_sizes=sizes):
+                count = sum(sizes)
+                batch = trainer.data_collator([train[i] for i in range(count)])
+                model.train()
+                model.zero_grad(set_to_none=True)
+                full_loss = model(**batch).loss
+                full_loss.backward()
+                expected = {name: parameter.grad.clone() for name, parameter in model.named_parameters()
+                            if parameter.grad is not None}
+                model.zero_grad(set_to_none=True)
+                trainer.current_gradient_accumulation_steps = len(sizes)
+                accumulated_loss = 0.0
+                start = 0
+                for size in sizes:
+                    microbatch = {key: value[start:start + size] for key, value in batch.items()}
+                    accumulated_loss += trainer.training_step(model, microbatch,
+                                                               num_items_in_batch=torch.tensor(count)).item()
+                    start += size
+                self.assertAlmostEqual(accumulated_loss, full_loss.item(), places=6)
+                for name, parameter in model.named_parameters():
+                    if name in expected:
+                        torch.testing.assert_close(parameter.grad, expected[name], atol=1e-7, rtol=1e-5)
 
     def test_dataset_and_trainer_only_use_inner_validation(self):
         import torch

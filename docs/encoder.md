@@ -4,6 +4,8 @@ Entry point: `python -m name_that_llm.encoder`. The initial recipe uses [DeBERTa
 
 Trainable weights are explicitly loaded in fp32; Trainer applies the configured mixed precision to computation. This avoids inheriting fp16 parameters from the pretrained checkpoint through Transformers' automatic dtype selection.
 
+The loss callback divides summed cross-entropy by the number of examples in the full accumulated batch. DeBERTa's built-in loss ignores `num_items_in_batch`, which otherwise causes incorrect scaling in the pinned Trainer. The callback also handles a short final batch.
+
 Each fold fits on the protocol's 96 inner-training prompts, selects its checkpoint on 24 validation prompts, and predicts the 30 outer-test prompts. The selection metric is balanced accuracy. The outer-test dataset has no labels inside Trainer. A `train_full` refit is a separate later recipe; record that distinction when comparing models.
 
 ## Environment
@@ -80,4 +82,4 @@ Pass all five `fold_N/model` paths to average the fold models. The output contai
 python -m unittest discover -s tests -v
 ```
 
-Tests use a tiny locally created DeBERTa model with random weights. They check inner/outer separation, checkpoint metadata, OOF collection, save/reload and offline inference. Training control is mocked: no optimizer steps or real model training are performed. Runtime tests require the optional encoder dependencies and otherwise skip; data/config tests still run with the base environment. The full pretrained tokenizer/model download and a real training run remain the next integration check.
+Tests use a tiny locally created DeBERTa model with random weights. They check inner/outer separation, checkpoint metadata, OOF collection, save/reload, offline inference, fp32 loading from half-precision weights, and gradient equivalence between accumulated microbatches and a full batch. The gradient check includes uneven and partial batches. Training orchestration is mocked; tests take no optimizer steps. Runtime tests require the optional encoder dependencies and otherwise skip; data/config tests still run with the base environment. Real pretrained-model pilots are separate from these unit tests.
