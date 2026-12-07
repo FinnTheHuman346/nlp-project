@@ -289,6 +289,46 @@ class EncoderRuntimeTests(EncoderFixture):
         self.assertEqual(info["status"], "failed")
         self.assertFalse((run / "fold_0/model/encoder.json").exists())
 
+    def test_inner_selection_never_scores_outer_and_refit_uses_full_training(self):
+        from transformers import Trainer
+        from name_that_llm import encoder_selection
+        expected = self.protocol.split(self.data, 0)
+        observed = []
+        def no_training(trainer):
+            observed.append(set(trainer.train_dataset.ids))
+            if trainer.eval_dataset is not None:
+                self.assertEqual(set(trainer.eval_dataset.ids), set(expected.valid["id"]))
+                checkpoint = Path(trainer.args.output_dir) / "checkpoint-fixture"
+                checkpoint.mkdir(parents=True)
+                (checkpoint / "trainer_state.json").write_text(json.dumps({"epoch": 1.0}))
+                trainer.state.best_model_checkpoint = str(checkpoint)
+                trainer.state.best_metric = 0.25
+            else:
+                self.assertEqual(trainer.args.num_train_epochs, 1)
+                self.assertEqual(trainer.args.eval_strategy.value, "no")
+                self.assertFalse(trainer.args.load_best_model_at_end)
+            return SimpleNamespace(metrics={"fixture": True})
+        run = self.directory / "selection-refit"
+        with (patch.object(Trainer, "train", autospec=True, side_effect=no_training),
+              patch.object(encoder_selection, "_load_base", wraps=encoder._load_base) as load_base):
+            with (patch.object(Trainer, "predict", side_effect=AssertionError("selection predicted")),
+                  patch.object(encoder_selection, "TokenizedTexts", wraps=encoder.TokenizedTexts) as tokenize):
+                result = encoder_selection.select_epochs(self.data, self.protocol, self.config, 0, run)
+                self.assertFalse(result["outer_test_evaluated"])
+                self.assertEqual(tokenize.call_count, 2)
+                for call in tokenize.call_args_list:
+                    self.assertFalse(set(call.args[0]["id"]) & set(expected.test["id"]))
+            self.assertFalse((run / "fold_0/oof.csv").exists())
+            encoder_selection.refit_and_predict(self.data, self.protocol, self.config, 0, run)
+            self.assertEqual(load_base.call_count, 2)
+        self.assertEqual(observed, [set(expected.train["id"]), set(expected.train_full["id"])])
+        info = json.loads((run / "fold_0/model/encoder.json").read_text())
+        self.assertEqual(info["fit_partition"], "outer_train")
+        self.assertEqual(info["selected_epochs"], 1)
+        self.assertEqual(info["status"], "complete")
+        with self.assertRaisesRegex(ValueError, "overwrite"):
+            encoder_selection.refit_and_predict(self.data, self.protocol, self.config, 0, run)
+
 
 if __name__ == "__main__":
     unittest.main()

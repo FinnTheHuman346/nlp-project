@@ -202,8 +202,11 @@ def make_trainer(model, tokenizer, train, valid, labels, config, directory, fold
         warmup_steps=warmup_steps, per_device_train_batch_size=config.train_batch_size,
         per_device_eval_batch_size=config.eval_batch_size,
         gradient_accumulation_steps=config.gradient_accumulation_steps,
-        eval_strategy="epoch", save_strategy="epoch", save_total_limit=1,
-        load_best_model_at_end=True, metric_for_best_model="balanced_accuracy", greater_is_better=True,
+        eval_strategy="epoch" if valid is not None else "no",
+        save_strategy="epoch" if valid is not None else "no", save_total_limit=1,
+        save_only_model=True,
+        load_best_model_at_end=valid is not None,
+        metric_for_best_model="balanced_accuracy" if valid is not None else None, greater_is_better=True,
         seed=fold_seed, data_seed=fold_seed, use_cpu=config.device == "cpu",
         bf16=config.precision == "bf16", fp16=config.precision == "fp16",
         optim="adamw_torch", report_to="none", push_to_hub=False, disable_tqdm=True,
@@ -225,7 +228,9 @@ def _run_metadata(protocol, config):
             versions[name] = metadata.version(name)
         except metadata.PackageNotFoundError:
             versions[name] = None
-    code_files = [Path(__file__).with_name(name) for name in ("encoder.py", "protocol.py", "evaluation.py")]
+    code_files = [Path(__file__).with_name(name) for name in
+                  ("encoder.py", "encoder_selection.py", "protocol.py", "evaluation.py")]
+    code_files = [path for path in code_files if path.exists()]
     code_hash = _signature({path.name: _hash_file(path) for path in code_files})
     try:
         git = subprocess.run(["git", "rev-parse", "HEAD"], cwd=Path(__file__).resolve().parents[1],

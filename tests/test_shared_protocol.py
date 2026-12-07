@@ -77,6 +77,17 @@ class SharedProtocolTests(unittest.TestCase):
         protocol = make_protocol(data)
         self.assertEqual(sum(len(protocol.split(data, fold).test) for fold in range(3)), len(data))
 
+    def test_unshuffled_protocol_matches_notebook_groupkfold(self):
+        from sklearn.model_selection import GroupKFold
+        protocol = build_protocol(self.data, "0" * 64, n_splits=3, shuffle=False)
+        expected = {}
+        for fold, (_, indices) in enumerate(GroupKFold(n_splits=3).split(self.data, groups=self.data["prompt_id"])):
+            expected.update({prompt: fold for prompt in self.data.iloc[indices]["prompt_id"]})
+        self.assertEqual(protocol.fold_by_prompt, expected)
+        reordered = build_protocol(self.data.sample(frac=1, random_state=13), "0" * 64,
+                                   n_splits=3, shuffle=False)
+        self.assertEqual(reordered.protocol_id, protocol.protocol_id)
+
     def test_changed_data_is_rejected(self):
         changed = self.data.copy()
         changed.loc[0, "text"] = "Changed text"
