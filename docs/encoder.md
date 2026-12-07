@@ -1,6 +1,6 @@
 # Encoder
 
-For the measured project recipes, use the [epoch-selection/refit workflow](encoder-comparison.md) and [complete OOF results](encoder-results.md). The commands below describe the core training and inference entry point and its original small pilot configuration.
+For the current measured result, use the [calibrated inference workflow](calibration.md) and [complete OOF results](encoder-results.md). The underlying models use the [epoch-selection/refit workflow](encoder-comparison.md). The commands below describe the core uncalibrated entry point and its original small pilot configuration.
 
 Entry point: `python -m name_that_llm.encoder`. The initial recipe uses [DeBERTa-v3-base](https://huggingface.co/microsoft/deberta-v3-base) with an immutable revision and an 18-class head. Settings are in [configs/deberta-v3-base.json](../configs/deberta-v3-base.json): three epochs, learning rate 2e-5, maximum length 512, batch size 8 with two accumulation steps, and bf16 on one GPU.
 

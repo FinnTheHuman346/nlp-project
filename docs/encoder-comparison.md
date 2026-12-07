@@ -35,11 +35,11 @@ Use `refit` to refit a completed selection, or `run` to select and refit sequent
 
 Each fold records inner partition IDs, the full validation history, selected epoch, refit configuration, outer-training/test IDs, source and data identities, final model/tokenizer, probabilities and metrics. The new workflow identifies runs by source hashes, recipe, environment and data; Git revision remains provenance, so a documentation-only commit does not invalidate the run. Inference uses the existing local-checkpoint command described in [encoder.md](encoder.md).
 
-## Stronger individual recipe and final encoder ensemble
+## Component recipes and encoder ensemble
 
-The [discriminative recipe](../configs/roberta-base-discriminative.json) uses a 16-epoch selection budget, top encoder LR1e-5, classifier LR1e-4 and layerwise decay0.9. Repeat the same `run --folds 0 1 2 3 4` and `collect` commands with this config and a separate output directory. Choose a fresh output directory for a reproduction; started refits are never overwritten.
+The [discriminative recipe](../configs/roberta-base-discriminative.json) uses a 16-epoch selection budget, top encoder LR 1e-5, classifier LR 1e-4 and layerwise decay 0.9. Repeat the same `run --folds 0 1 2 3 4` and `collect` commands with this config and a separate output directory. Choose a fresh output directory for a reproduction; started refits are never overwritten.
 
-The best observed encoder ensemble averages this recipe and the uniform recipe with fixed50/50 weights. OOF blending is performed on the two complete OOF files using `name_that_llm.ensemble`; each row then uses only models that excluded its prompt. [Measured results and comparison command](encoder-results.md).
+The raw encoder ensemble averages this recipe and the uniform recipe with fixed 50/50 weights. OOF blending is performed on the two complete OOF files using `name_that_llm.ensemble`; each row then uses only models that excluded its prompt. The latest result adds a [saved calibration readout](calibration.md) to these same checkpoints. [Measured results and comparison command](encoder-results.md).
 
 For inference on new input texts, supply all ten model directories to the existing inference command. The example uses the local completed runs:
 
