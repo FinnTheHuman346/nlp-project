@@ -29,6 +29,8 @@ class EncoderConfig:
     max_length: int = 512
     epochs: int = 3
     learning_rate: float = 2e-5
+    head_learning_rate: float | None = None
+    layerwise_lr_decay: float = 1.0
     weight_decay: float = 0.01
     warmup_ratio: float = 0.1
     train_batch_size: int = 8
@@ -48,6 +50,10 @@ class EncoderConfig:
                 raise ValueError(f"{name} must be a positive integer")
         if not np.isfinite(self.learning_rate) or self.learning_rate <= 0:
             raise ValueError("learning_rate must be positive and finite")
+        if self.head_learning_rate is not None and (not np.isfinite(self.head_learning_rate) or self.head_learning_rate <= 0):
+            raise ValueError("head_learning_rate must be positive and finite")
+        if not np.isfinite(self.layerwise_lr_decay) or not 0 < self.layerwise_lr_decay <= 1:
+            raise ValueError("layerwise_lr_decay must be in (0, 1]")
         if not np.isfinite(self.weight_decay) or self.weight_decay < 0 or not 0 <= self.warmup_ratio <= 1:
             raise ValueError("Invalid weight_decay or warmup_ratio")
         if self.device not in ("cpu", "cuda") or self.precision not in ("fp32", "bf16", "fp16"):
@@ -192,6 +198,28 @@ def _load_base(config, labels, fold_seed):
     return model, tokenizer
 
 
+def _optimizer_groups(model, config):
+    """Apply a head LR and depth-dependent encoder LRs without decaying biases or norms."""
+    groups = {}
+    depth = model.config.num_hidden_layers
+    for name, parameter in model.named_parameters():
+        if not parameter.requires_grad:
+            continue
+        rate = config.learning_rate
+        if name.startswith(("classifier.", "pooler.")):
+            rate = config.head_learning_rate or rate
+        else:
+            layer = re.search(r"\.encoder\.layer\.(\d+)\.", name)
+            if layer:
+                rate *= config.layerwise_lr_decay ** (depth - 1 - int(layer.group(1)))
+            elif ".embeddings." in name:
+                rate *= config.layerwise_lr_decay ** depth
+        decay = config.weight_decay if parameter.ndim > 1 else 0.0
+        group = groups.setdefault((rate, decay), {"params": [], "lr": rate, "weight_decay": decay})
+        group["params"].append(parameter)
+    return list(groups.values())
+
+
 def make_trainer(model, tokenizer, train, valid, labels, config, directory, fold_seed):
     libraries = _libraries()
     steps_per_epoch = math.ceil(len(train) / (config.train_batch_size * config.gradient_accumulation_steps))
@@ -213,11 +241,17 @@ def make_trainer(model, tokenizer, train, valid, labels, config, directory, fold
         logging_steps=10, dataloader_num_workers=0, dataloader_drop_last=False,
         dataloader_pin_memory=config.device == "cuda",
     )
-    return libraries.Trainer(
+    trainer = libraries.Trainer(
         model=model, args=arguments, train_dataset=train, eval_dataset=valid,
         processing_class=tokenizer, data_collator=libraries.Collator(tokenizer=tokenizer),
         compute_metrics=_metric_function(labels), compute_loss_func=_classification_loss,
     )
+    if config.head_learning_rate is not None or config.layerwise_lr_decay != 1.0:
+        # Trainer has already placed the model on its target device.
+        trainer.optimizer = libraries.torch.optim.AdamW(
+            _optimizer_groups(trainer.model, config), lr=config.learning_rate,
+            betas=(arguments.adam_beta1, arguments.adam_beta2), eps=arguments.adam_epsilon)
+    return trainer
 
 
 def _run_metadata(protocol, config):

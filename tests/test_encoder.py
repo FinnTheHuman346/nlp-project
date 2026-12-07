@@ -64,7 +64,9 @@ class EncoderTests(EncoderFixture):
     def test_invalid_config_and_fold_selection_fail(self):
         for field, value in [("revision", "main"), ("epochs", 0), ("max_length", 0),
                              ("precision", "bf16"), ("learning_rate", float("nan")),
-                             ("seed", -1), ("warmup_ratio", 2)]:
+                             ("seed", -1), ("warmup_ratio", 2), ("head_learning_rate", 0),
+                             ("head_learning_rate", float("nan")), ("layerwise_lr_decay", 0),
+                             ("layerwise_lr_decay", 1.1)]:
             with self.subTest(field=field), self.assertRaises(ValueError):
                 replace(self.config, **{field: value}).validate()
         for folds in ([], [0, 0], [-1], [3]):
@@ -180,6 +182,35 @@ class EncoderRuntimeTests(EncoderFixture):
         self.assertTrue(all(parameter.dtype == torch.float32 for parameter in model.parameters()))
         for key, value in model.state_dict().items():
             self.assertTrue(torch.equal(value, weights[key].float()))
+
+    def test_discriminative_optimizer_covers_each_parameter_once(self):
+        model, tokenizer = encoder._load_base(self.config, self.labels, 42)
+        model.config.num_hidden_layers = 2
+        model = type(model)(model.config)
+        config = replace(self.config, learning_rate=2e-5, head_learning_rate=1e-3, layerwise_lr_decay=0.8)
+        groups = encoder._optimizer_groups(model, config)
+        assigned = [id(parameter) for group in groups for parameter in group["params"]]
+        self.assertEqual(len(assigned), len(set(assigned)))
+        self.assertEqual(set(assigned), {id(parameter) for parameter in model.parameters() if parameter.requires_grad})
+        by_parameter = {id(parameter): group for group in groups for parameter in group["params"]}
+        for name, parameter in model.named_parameters():
+            group = by_parameter[id(parameter)]
+            if name.startswith(("classifier.", "pooler.")):
+                self.assertEqual(group["lr"], 1e-3)
+            elif ".embeddings." in name:
+                self.assertAlmostEqual(group["lr"], 1.28e-5)
+            elif ".encoder.layer.0." in name:
+                self.assertAlmostEqual(group["lr"], 1.6e-5)
+            elif ".encoder.layer.1." in name:
+                self.assertEqual(group["lr"], 2e-5)
+            if name.endswith("bias") or "LayerNorm" in name:
+                self.assertEqual(group["weight_decay"], 0)
+        split = self.protocol.split(self.data, 0)
+        train = encoder.TokenizedTexts(split.train, tokenizer, 8, self.labels)
+        trainer = encoder.make_trainer(model, tokenizer, train, None, self.labels, config,
+                                       self.directory / "custom-optimizer", 42)
+        self.assertEqual({id(p) for group in trainer.optimizer.param_groups for p in group["params"]},
+                         {id(p) for p in trainer.model.parameters() if p.requires_grad})
 
     def test_accumulated_loss_and_gradients_match_a_full_batch(self):
         import torch

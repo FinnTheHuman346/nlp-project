@@ -6,6 +6,8 @@ Trainable weights are explicitly loaded in fp32; Trainer applies the configured 
 
 The loss callback divides summed cross-entropy by the number of examples in the full accumulated batch. DeBERTa's built-in loss ignores `num_items_in_batch`, which otherwise causes incorrect scaling in the pinned Trainer. The callback also handles a short final batch.
 
+Optional `head_learning_rate` assigns a separate rate to the classifier/pooler. `layerwise_lr_decay` reduces the rate toward lower encoder layers and embeddings for the RoBERTa/DeBERTa parameter layout. Biases and normalization vectors receive no weight decay. Defaults retain the uniform learning rate; the discriminative configs record their explicit rates and decay factor.
+
 Each fold fits on the protocol's 96 inner-training prompts, selects its checkpoint on 24 validation prompts, and predicts the 30 outer-test prompts. The selection metric is balanced accuracy. The outer-test dataset has no labels inside Trainer. A `train_full` refit is a separate later recipe; record that distinction when comparing models.
 
 ## Environment
