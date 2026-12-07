@@ -476,5 +476,6 @@
   ],
   "selected": "roberta-20ep",
   "selection_metric": "fold0 inner-validation balanced accuracy",
-  "selected_followup": "roberta-base-disc"
+  "selected_followup": "roberta-base-disc",
+  "evaluation_note": "Candidate probes scored their own inner validation only. Follow-up recipes were proposed after earlier complete CV results, so the overall model search is exploratory. Per-candidate outer_evaluation_at_architecture_selection refers to that candidate own outer predictions."
 }

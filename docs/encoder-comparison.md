@@ -34,3 +34,23 @@ CUDA_VISIBLE_DEVICES=1 OMP_NUM_THREADS=8 TOKENIZERS_PARALLELISM=false \
 Use `refit` to refit a completed selection, or `run` to select and refit sequentially for the requested `--folds 0 1 2 3 4`. A completed compatible selection is reused; a started refit is never overwritten. Use `collect` with the same arguments after all folds complete. It writes complete OOF metrics; the command prints both pooled BA and mean fold BA for comparison with the notebook.
 
 Each fold records inner partition IDs, the full validation history, selected epoch, refit configuration, outer-training/test IDs, source and data identities, final model/tokenizer, probabilities and metrics. The new workflow identifies runs by source hashes, recipe, environment and data; Git revision remains provenance, so a documentation-only commit does not invalidate the run. Inference uses the existing local-checkpoint command described in [encoder.md](encoder.md).
+
+## Stronger individual recipe and final encoder ensemble
+
+The [discriminative recipe](../configs/roberta-base-discriminative.json) uses a 16-epoch selection budget, top encoder LR1e-5, classifier LR1e-4 and layerwise decay0.9. Repeat the same `run --folds 0 1 2 3 4` and `collect` commands with this config and a separate output directory. Choose a fresh output directory for a reproduction; started refits are never overwritten.
+
+The best observed encoder ensemble averages this recipe and the uniform recipe with fixed50/50 weights. OOF blending is performed on the two complete OOF files using `name_that_llm.ensemble`; each row then uses only models that excluded its prompt. [Measured results and comparison command](encoder-results.md).
+
+For inference on new input texts, supply all ten model directories to the existing inference command. The example uses the local completed runs:
+
+```bash
+encoder_uniform_run=~/ai/nlp-project/encoder/beat-baseline/roberta-20ep
+encoder_disc_run=~/ai/nlp-project/encoder/beat-baseline/roberta-base-disc
+CUDA_VISIBLE_DEVICES=1 HF_HUB_OFFLINE=1 TRANSFORMERS_OFFLINE=1 \
+  python -m name_that_llm.encoder infer \
+  --input ~/ai/nlp-project/data/test.csv --protocol protocol/anna-groupkfold \
+  --checkpoints "$encoder_uniform_run"/fold_{0..4}/model "$encoder_disc_run"/fold_{0..4}/model \
+  --output ~/ai/nlp-project/encoder/submission.parquet
+```
+
+The public example test file has three rows. Inference accepts any CSV with `id,text`, writes predictions and does not upload a submission. The saved GPU recipes use bf16; CPU inference is available with `--device cpu`. The end-to-end check was run on the local L40; execution inside Kaggle has not been tested.

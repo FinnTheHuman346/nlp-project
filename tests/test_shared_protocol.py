@@ -109,6 +109,27 @@ class SharedProtocolTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "coverage"):
             compare_predictions(self.data, perfect.iloc[1:], perfect, self.protocol, resamples=100)
 
+    def test_oof_blend_aligns_rows_and_columns(self):
+        from name_that_llm.ensemble import blend_predictions
+        perfect = make_predictions(self.data, self.protocol)
+        constant = make_predictions(self.data, self.protocol, constant=True)
+        shuffled = constant.sample(frac=1, random_state=7).loc[:, list(reversed(constant.columns))]
+        blended = blend_predictions(self.data, [perfect, shuffled], self.protocol, weights=[3, 1])
+        scores = evaluate_predictions(self.data, blended, self.protocol)
+        self.assertEqual(scores["balanced_accuracy"], 1)
+        class_b = blended[blended["y_true"].eq("b")]
+        np.testing.assert_allclose(class_b["p__b"], 0.75)
+        np.testing.assert_allclose(class_b["p__a"], 0.25)
+
+    def test_oof_blend_rejects_partial_inputs_and_bad_weights(self):
+        from name_that_llm.ensemble import blend_predictions
+        predictions = make_predictions(self.data, self.protocol)
+        with self.assertRaisesRegex(ValueError, "coverage"):
+            blend_predictions(self.data, [predictions, predictions.iloc[1:]], self.protocol)
+        for weights in ([0, 0], [-1, 2], [float("nan"), 1], [1]):
+            with self.subTest(weights=weights), self.assertRaises(ValueError):
+                blend_predictions(self.data, [predictions, predictions], self.protocol, weights=weights)
+
     def test_changed_data_is_rejected(self):
         changed = self.data.copy()
         changed.loc[0, "text"] = "Changed text"
