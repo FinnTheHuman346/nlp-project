@@ -2,6 +2,8 @@
 
 Entry point: `python -m name_that_llm.encoder`. The initial recipe uses [DeBERTa-v3-base](https://huggingface.co/microsoft/deberta-v3-base) with an immutable revision and an 18-class head. Settings are in [configs/deberta-v3-base.json](../configs/deberta-v3-base.json): three epochs, learning rate 2e-5, maximum length 512, batch size 8 with two accumulation steps, and bf16 on one GPU.
 
+Trainable weights are explicitly loaded in fp32; Trainer applies the configured mixed precision to computation. This avoids inheriting fp16 parameters from the pretrained checkpoint through Transformers' automatic dtype selection.
+
 Each fold fits on the protocol's 96 inner-training prompts, selects its checkpoint on 24 validation prompts, and predicts the 30 outer-test prompts. The selection metric is balanced accuracy. The outer-test dataset has no labels inside Trainer. A `train_full` refit is a separate later recipe; record that distinction when comparing models.
 
 ## Environment

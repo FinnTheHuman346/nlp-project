@@ -180,7 +180,8 @@ def _load_base(config, labels, fold_seed):
     model = libraries.AutoModel.from_pretrained(
         config.model_name, **options, num_labels=len(labels),
         id2label=dict(enumerate(labels)), label2id={label: i for i, label in enumerate(labels)},
-        problem_type="single_label_classification", use_safetensors=config.use_safetensors)
+        problem_type="single_label_classification", use_safetensors=config.use_safetensors,
+        dtype=libraries.torch.float32)
     return model, tokenizer
 
 

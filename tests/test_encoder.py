@@ -166,6 +166,21 @@ class EncoderRuntimeTests(EncoderFixture):
         torch.save(model.state_dict(), self.base / "pytorch_model.bin")
         self.config = replace(self.config, model_name=str(self.base), revision=None)
 
+    def test_half_precision_pretrained_weights_load_as_float32_for_training(self):
+        import torch
+        path = self.base / "pytorch_model.bin"
+        weights = {key: value.half() for key, value in torch.load(path, weights_only=True).items()}
+        torch.save(weights, path)
+        config_path = self.base / "config.json"
+        config = json.loads(config_path.read_text())
+        config.pop("dtype", None)
+        config.pop("torch_dtype", None)
+        config_path.write_text(json.dumps(config))
+        model, _ = encoder._load_base(self.config, self.labels, 42)
+        self.assertTrue(all(parameter.dtype == torch.float32 for parameter in model.parameters()))
+        for key, value in model.state_dict().items():
+            self.assertTrue(torch.equal(value, weights[key].float()))
+
     def test_dataset_and_trainer_only_use_inner_validation(self):
         import torch
         split = self.protocol.split(self.data, 0)
