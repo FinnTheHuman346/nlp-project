@@ -47,8 +47,8 @@ def select_epochs(data, protocol, config, fold, run_directory):
     directory.mkdir(parents=True)
     split = protocol.split(data, fold)
     model, tokenizer = _load_base(config, protocol.labels, config.seed + fold)
-    train = TokenizedTexts(split.train, tokenizer, config.max_length, protocol.labels)
-    valid = TokenizedTexts(split.valid, tokenizer, config.max_length, protocol.labels)
+    train = TokenizedTexts(split.train, tokenizer, config.max_length, protocol.labels, model_head=config.model_head)
+    valid = TokenizedTexts(split.valid, tokenizer, config.max_length, protocol.labels, model_head=config.model_head)
     _write_json(directory / "partition_ids.json", {"train": train.ids, "valid": valid.ids})
     trainer = make_trainer(model, tokenizer, train, valid, protocol.labels, config,
                            directory / "checkpoints", config.seed + fold)
@@ -96,8 +96,8 @@ def refit_and_predict(data, protocol, config, fold, run_directory):
         split = protocol.split(data, fold)
         # Re-initialize from the pinned base. No validation-selected weights carry into refit.
         model, tokenizer = _load_base(fit_config, protocol.labels, config.seed + fold)
-        train = TokenizedTexts(split.train_full, tokenizer, config.max_length, protocol.labels)
-        test = TokenizedTexts(split.test, tokenizer, config.max_length)
+        train = TokenizedTexts(split.train_full, tokenizer, config.max_length, protocol.labels, model_head=config.model_head)
+        test = TokenizedTexts(split.test, tokenizer, config.max_length, model_head=config.model_head)
         _write_json(directory / "partition_ids.json", {"train_full": train.ids, "test": test.ids})
         _write_json(directory / "tokenization.json", {"train_full": train.stats, "test": test.stats})
         trainer = make_trainer(model, tokenizer, train, None, protocol.labels, fit_config,

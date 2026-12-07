@@ -2,6 +2,7 @@
 
 import argparse
 from dataclasses import asdict, dataclass, replace
+from functools import partial
 import gc
 import hashlib
 from importlib import metadata
@@ -31,6 +32,9 @@ class EncoderConfig:
     learning_rate: float = 2e-5
     head_learning_rate: float | None = None
     layerwise_lr_decay: float = 1.0
+    model_head: str = "standard"
+    style_learning_rate: float | None = None
+    style_loss_weight: float = 0.0
     weight_decay: float = 0.01
     warmup_ratio: float = 0.1
     train_batch_size: int = 8
@@ -54,6 +58,14 @@ class EncoderConfig:
             raise ValueError("head_learning_rate must be positive and finite")
         if not np.isfinite(self.layerwise_lr_decay) or not 0 < self.layerwise_lr_decay <= 1:
             raise ValueError("layerwise_lr_decay must be in (0, 1]")
+        if self.model_head not in ("standard", "style"):
+            raise ValueError("Unsupported model_head")
+        if self.style_learning_rate is not None and (not np.isfinite(self.style_learning_rate) or self.style_learning_rate <= 0):
+            raise ValueError("style_learning_rate must be positive and finite")
+        if not np.isfinite(self.style_loss_weight) or self.style_loss_weight < 0:
+            raise ValueError("style_loss_weight must be finite and nonnegative")
+        if self.model_head == "standard" and (self.style_learning_rate is not None or self.style_loss_weight != 0):
+            raise ValueError("Style options require model_head=style")
         if not np.isfinite(self.weight_decay) or self.weight_decay < 0 or not 0 <= self.warmup_ratio <= 1:
             raise ValueError("Invalid weight_decay or warmup_ratio")
         if self.device not in ("cpu", "cuda") or self.precision not in ("fp32", "bf16", "fp16"):
@@ -71,11 +83,11 @@ def load_config(path):
 def _libraries():
     try:
         import torch
-        from transformers import (AutoModelForSequenceClassification, AutoTokenizer,
+        from transformers import (AutoConfig, AutoModelForSequenceClassification, AutoTokenizer,
                                   DataCollatorWithPadding, Trainer, TrainingArguments, set_seed)
     except ImportError as exc:
         raise RuntimeError("Install requirements-encoder.txt in the encoder environment") from exc
-    return SimpleNamespace(torch=torch, AutoModel=AutoModelForSequenceClassification,
+    return SimpleNamespace(torch=torch, AutoConfig=AutoConfig, AutoModel=AutoModelForSequenceClassification,
                            AutoTokenizer=AutoTokenizer, Collator=DataCollatorWithPadding,
                            Trainer=Trainer, Arguments=TrainingArguments, set_seed=set_seed)
 
@@ -128,11 +140,17 @@ def _check_device(libraries, device, precision="fp32"):
 class TokenizedTexts:
     """Map-style dataset; outer-test labels are deliberately omitted."""
 
-    def __init__(self, rows, tokenizer, max_length, labels=None):
+    def __init__(self, rows, tokenizer, max_length, labels=None, *, model_head="standard"):
         if rows.empty:
             raise ValueError("Cannot tokenize an empty dataset")
         self.ids = rows["id"].tolist()
         texts = rows["text"].tolist()
+        self.style = None
+        if model_head == "style":
+            from .style_features import style_features
+            self.style = np.stack([style_features(text) for text in texts])
+        elif model_head != "standard":
+            raise ValueError("Unsupported model_head")
         raw = tokenizer(texts, truncation=False, padding=False, verbose=False)
         lengths = np.asarray([len(tokens) for tokens in raw["input_ids"]])
         self.encodings = tokenizer(texts, truncation=True, max_length=max_length, padding=False)
@@ -152,6 +170,8 @@ class TokenizedTexts:
         item = {key: value[index] for key, value in self.encodings.items()}
         if self.targets is not None:
             item["labels"] = self.targets[index]
+        if self.style is not None:
+            item["style_features"] = self.style[index].tolist()
         return item
 
 
@@ -175,11 +195,14 @@ def _metric_function(labels):
     return compute
 
 
-def _classification_loss(outputs, labels, num_items_in_batch=None):
+def _classification_loss(outputs, labels, num_items_in_batch=None, *, style_weight=0.0):
     """Normalize over the entire accumulated batch, including a short final batch."""
     from torch.nn.functional import cross_entropy
     count = labels.numel() if num_items_in_batch is None else num_items_in_batch
-    return cross_entropy(outputs.logits.float(), labels, reduction="sum") / count
+    loss = cross_entropy(outputs.logits.float(), labels, reduction="sum") / count
+    if style_weight:
+        loss = loss + style_weight * cross_entropy(outputs.style_logits.float(), labels, reduction="sum") / count
+    return loss
 
 
 def _load_base(config, labels, fold_seed):
@@ -190,10 +213,23 @@ def _load_base(config, labels, fold_seed):
                "trust_remote_code": False,
                "cache_dir": str(Path.home() / "ai/nlp-project/data/huggingface")}
     tokenizer = libraries.AutoTokenizer.from_pretrained(config.model_name, **options)
-    model = libraries.AutoModel.from_pretrained(
-        config.model_name, **options, num_labels=len(labels),
-        id2label=dict(enumerate(labels)), label2id={label: i for i, label in enumerate(labels)},
-        problem_type="single_label_classification", use_safetensors=config.use_safetensors,
+    model_class = libraries.AutoModel
+    extra = {}
+    if config.model_head == "style":
+        from .style_model import RobertaStyleForSequenceClassification
+        model_class = RobertaStyleForSequenceClassification
+        model_config = libraries.AutoConfig.from_pretrained(config.model_name, **options)
+        model_config.num_labels = len(labels)
+        model_config.id2label = dict(enumerate(labels))
+        model_config.label2id = {label: i for i, label in enumerate(labels)}
+        model_config.problem_type = "single_label_classification"
+        model_config.style_loss_weight = config.style_loss_weight
+        extra["config"] = model_config
+    label_options = {} if extra else {"num_labels": len(labels), "id2label": dict(enumerate(labels)),
+                                      "label2id": {label: i for i, label in enumerate(labels)},
+                                      "problem_type": "single_label_classification"}
+    model = model_class.from_pretrained(
+        config.model_name, **options, **extra, **label_options, use_safetensors=config.use_safetensors,
         dtype=libraries.torch.float32)
     return model, tokenizer
 
@@ -206,7 +242,9 @@ def _optimizer_groups(model, config):
         if not parameter.requires_grad:
             continue
         rate = config.learning_rate
-        if name.startswith(("classifier.", "pooler.")):
+        if name.startswith("style_head."):
+            rate = config.style_learning_rate or config.head_learning_rate or rate
+        elif name.startswith(("classifier.", "pooler.")):
             rate = config.head_learning_rate or rate
         else:
             layer = re.search(r"\.encoder\.layer\.(\d+)\.", name)
@@ -244,9 +282,10 @@ def make_trainer(model, tokenizer, train, valid, labels, config, directory, fold
     trainer = libraries.Trainer(
         model=model, args=arguments, train_dataset=train, eval_dataset=valid,
         processing_class=tokenizer, data_collator=libraries.Collator(tokenizer=tokenizer),
-        compute_metrics=_metric_function(labels), compute_loss_func=_classification_loss,
+        compute_metrics=_metric_function(labels),
+        compute_loss_func=partial(_classification_loss, style_weight=config.style_loss_weight),
     )
-    if config.head_learning_rate is not None or config.layerwise_lr_decay != 1.0:
+    if config.head_learning_rate is not None or config.layerwise_lr_decay != 1.0 or config.style_learning_rate is not None:
         # Trainer has already placed the model on its target device.
         trainer.optimizer = libraries.torch.optim.AdamW(
             _optimizer_groups(trainer.model, config), lr=config.learning_rate,
@@ -263,7 +302,7 @@ def _run_metadata(protocol, config):
         except metadata.PackageNotFoundError:
             versions[name] = None
     code_files = [Path(__file__).with_name(name) for name in
-                  ("encoder.py", "encoder_selection.py", "protocol.py", "evaluation.py")]
+                  ("encoder.py", "encoder_selection.py", "style_features.py", "style_model.py", "protocol.py", "evaluation.py")]
     code_files = [path for path in code_files if path.exists()]
     code_hash = _signature({path.name: _hash_file(path) for path in code_files})
     try:
@@ -301,9 +340,9 @@ def train_fold(data, protocol, config, fold, run_directory):
     try:
         split = protocol.split(data, fold)
         model, tokenizer = _load_base(config, protocol.labels, config.seed + fold)
-        train = TokenizedTexts(split.train, tokenizer, config.max_length, protocol.labels)
-        valid = TokenizedTexts(split.valid, tokenizer, config.max_length, protocol.labels)
-        test = TokenizedTexts(split.test, tokenizer, config.max_length)
+        train = TokenizedTexts(split.train, tokenizer, config.max_length, protocol.labels, model_head=config.model_head)
+        valid = TokenizedTexts(split.valid, tokenizer, config.max_length, protocol.labels, model_head=config.model_head)
+        test = TokenizedTexts(split.test, tokenizer, config.max_length, model_head=config.model_head)
         _write_json(directory / "tokenization.json", {"train": train.stats, "valid": valid.stats, "test": test.stats})
         _write_json(directory / "partition_ids.json", {name: getattr(split, name)["id"].tolist()
                                                        for name in ("train", "valid", "test")})
@@ -379,13 +418,17 @@ def predict_checkpoint(rows, protocol, checkpoint, *, device="cpu", batch_size=1
     if precision not in ("fp32", "bf16", "fp16"):
         raise ValueError("Checkpoint contains an invalid inference precision")
     _check_device(libraries, device, precision)
-    model = libraries.AutoModel.from_pretrained(checkpoint, local_files_only=True, trust_remote_code=False,
+    model_class = libraries.AutoModel
+    if info["config"].get("model_head", "standard") == "style":
+        from .style_model import RobertaStyleForSequenceClassification
+        model_class = RobertaStyleForSequenceClassification
+    model = model_class.from_pretrained(checkpoint, local_files_only=True, trust_remote_code=False,
                                                 use_safetensors=True)
     actual = [model.config.id2label.get(i) for i in range(len(protocol.labels))]
     if actual != list(protocol.labels):
         raise ValueError("Checkpoint classifier label order does not match the protocol")
     tokenizer = libraries.AutoTokenizer.from_pretrained(checkpoint, local_files_only=True, trust_remote_code=False)
-    dataset = TokenizedTexts(rows, tokenizer, info["max_length"])
+    dataset = TokenizedTexts(rows, tokenizer, info["max_length"], model_head=info["config"].get("model_head", "standard"))
     loader = libraries.torch.utils.data.DataLoader(dataset, batch_size=batch_size,
                                                    collate_fn=libraries.Collator(tokenizer=tokenizer), shuffle=False)
     model.to(device).eval()

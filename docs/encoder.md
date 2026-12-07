@@ -10,6 +10,8 @@ The loss callback divides summed cross-entropy by the number of examples in the 
 
 Optional `head_learning_rate` assigns a separate rate to the classifier/pooler. `layerwise_lr_decay` reduces the rate toward lower encoder layers and embeddings for the RoBERTa/DeBERTa parameter layout. Biases and normalization vectors receive no weight decay. Defaults retain the uniform learning rate; the discriminative configs record their explicit rates and decay factor.
 
+The experimental `model_head="style"` option adds an independent 64-unit numeric style branch to RoBERTa. Its 31 per-text features use fixed formulas and no corpus fitting; feature names/version are saved with the model. Text and style logits are added, with an optional auxiliary style-only cross-entropy term. `style_learning_rate` controls that branch separately. Use the repository inference command for these checkpoints so the custom class and feature extraction are restored; vanilla AutoModel loading omits this branch. The initial recipe is `configs/roberta-base-style.json`.
+
 Each fold fits on the protocol's 96 inner-training prompts, selects its checkpoint on 24 validation prompts, and predicts the 30 outer-test prompts. The selection metric is balanced accuracy. The outer-test dataset has no labels inside Trainer. A `train_full` refit is a separate later recipe; record that distinction when comparing models.
 
 ## Environment
