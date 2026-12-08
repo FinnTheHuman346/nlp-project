@@ -1,5 +1,7 @@
 # Kaggle submission
 
+Submitted on 2026-12-08: **public balanced accuracy 0.352 (35.20%)**, submission `59540736`, status `COMPLETE`. [Exact notebook version](https://www.kaggle.com/code/bebra3222/name-that-llm-calibrated-gpu-20261208?scriptVersionId=379803180) · [Recorded result](../results/kaggle-calibrated-encoder/submission.json).
+
 The submission averages ten existing RoBERTa refits after per-model temperature/class-bias calibration. The weights and calibrators are the ones in [the calibration report](calibration.md). Each text is predicted independently. The notebook reads the mounted `test.csv` and writes `/kaggle/working/submission.parquet` with `id,model`; it does not assume the public example's row count.
 
 The private assets are [on Kaggle](https://www.kaggle.com/datasets/bebra3222/nlp-calibrated-roberta-assets-20261208), version 1, bundle `5bdfa0908cea3228`. They contain ten weight files, shared tokenizer/config, calibration, inference code, synthetic numerical checks and pinned offline wheels. Raw competition data and credentials are excluded. Kaggle access requires the owning account or an explicitly granted permission.
