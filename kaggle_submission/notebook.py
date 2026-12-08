@@ -7,10 +7,10 @@ from pathlib import Path
 import nbformat
 
 
-DEFAULT_TITLE = "Name That LLM Calibrated Encoder 20261208"
+DEFAULT_TITLE = "Name That LLM Calibrated GPU 20261208"
 
 
-def make_notebook(owner, dataset, folder, *, title=DEFAULT_TITLE, machine="NvidiaL4"):
+def make_notebook(owner, dataset, folder, *, title=DEFAULT_TITLE, machine="NvidiaL4X1"):
     folder = Path(folder)
     folder.mkdir(parents=True, exist_ok=False)
     bootstrap = r'''import hashlib, json, os, subprocess, sys
@@ -108,7 +108,7 @@ print('Submission validated:', json.dumps(prediction_audit))
                 "language": "python", "kernel_type": "notebook", "is_private": True,
                 "enable_gpu": machine != "cpu", "enable_tpu": False, "enable_internet": False,
                 "dataset_sources": [dataset], "competition_sources": ["name-that-llm"],
-                "kernel_sources": [], "model_sources": [], "docker_image_pinning_type": "original"}
+                "kernel_sources": [], "model_sources": []}
     if machine != "cpu":
         metadata["machine_shape"] = machine
     (folder / "kernel-metadata.json").write_text(json.dumps(metadata, indent=2) + "\n")
@@ -120,7 +120,7 @@ def main():
     parser.add_argument("--owner", required=True)
     parser.add_argument("--dataset", required=True)
     parser.add_argument("--output", type=Path, required=True)
-    parser.add_argument("--machine", default="NvidiaL4")
+    parser.add_argument("--machine", default="NvidiaL4X1")
     parser.add_argument("--title", default=DEFAULT_TITLE)
     args = parser.parse_args()
     print(json.dumps(make_notebook(args.owner, args.dataset, args.output, title=args.title, machine=args.machine), indent=2))

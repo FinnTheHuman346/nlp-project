@@ -43,12 +43,12 @@ Use the sibling `nvidia-kaggle/skills/nvidia-kaggle-skill` for private dataset u
 ```bash
 python -m kaggle_submission.notebook --owner bebra3222 \
   --dataset bebra3222/nlp-calibrated-roberta-assets-20261208 \
-  --output "$submission_work/notebook" --machine NvidiaL4
+  --output "$submission_work/notebook" --machine NvidiaL4X1
 python -m kaggle_submission.push_notebook "$submission_work/notebook" \
   --timeout 3600 --record "$submission_work/push.json"
 ```
 
-The push command explicitly saves and runs a private, offline notebook. The scheduler can return hardware different from the requested shape; the predictor checks the actual GPU. On 2026-12-08 the `NvidiaL4` probe ran on two T4s; explicit T4 requests remained queued.
+The push command explicitly saves and runs a private, offline notebook. The scheduler can return hardware different from the requested shape; the predictor checks the actual GPU. The successful 2026-12-08 notebook requested `NvidiaL4X1` and ran on Tesla T4 in FP16. Its eight-case numerical check had maximum probability difference `0.00015977` from the CPU reference and identical predicted classes. The CPU preflight also passed. See the saved [GPU audit](../results/kaggle-calibrated-encoder/deployment-audit.json).
 
 After the exact version finishes successfully, inspect `deployment-audit.json`, `prediction-audit.json` and the output file listing. Check remaining daily submissions and existing accepted attempts, then submit that version once:
 
